@@ -555,7 +555,10 @@ export function createEditorSchema(
     text: nodeSpecs.text,
     hard_break: nodeSpecs.hard_break,
     ...getCustomNodeSpecs(components),
-    // only mdx can serialize these back out
+    // inline HTML is MDX-only by decision: MDX round-trips these as
+    // mdxJsxTextElements, whereas markdoc has no serializable representation
+    // for raw inline HTML — including them there would silently rewrite or
+    // drop author content on save
     ...(isMDX ? getInlineHTMLNodeSpecs() : undefined),
   };
   if (config.blockquote) {

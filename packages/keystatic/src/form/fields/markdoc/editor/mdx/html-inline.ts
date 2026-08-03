@@ -11,7 +11,7 @@ type InlineHTMLTagConfig =
  */
 export const inlineHTMLTags = {
   br: { kind: 'node' },
-  small: { kind: 'mark', attributes: ['id', 'class'] },
+  small: { kind: 'mark', attributes: ['id', 'class', 'style'] },
 } satisfies Record<string, InlineHTMLTagConfig>;
 
 const prefix = 'html_';
