@@ -20,6 +20,7 @@ import {
   useDeserializedValue,
 } from './props-serialization';
 import { base64UrlEncode, base64UrlDecode } from '#base64';
+import { parseExpressionAttributes } from './mdx/expressions';
 
 function serializeProps(props: {
   value: unknown;
@@ -41,13 +42,14 @@ function serializeProps(props: {
 
 function deserializeProps(
   node: HTMLElement | string
-): { props: unknown } | false {
+): { props: unknown; expressions: unknown } | false {
   if (typeof node === 'string') return false;
   const serialized = node.dataset.props;
   if (!serialized) return false;
   try {
     const parsed = JSON.parse(serialized);
     return {
+      expressions: parseExpressionAttributes(node.dataset.expressions),
       props: {
         value: parsed.value,
         extraFiles: parsed.extraFiles.map((x: any) => ({
@@ -197,8 +199,12 @@ function BlockWrapper(props: {
 }
 
 export function getCustomNodeSpecs(
-  components: Record<string, ContentComponent>
+  components: Record<string, ContentComponent>,
+  isMDX: boolean
 ) {
+  // only MDX can carry raw JS expressions, so markdoc components keep the
+  // exact attr set they had before
+  const expressions = isMDX ? { expressions: { default: [] } } : undefined;
   const componentNames = new Map(
     Object.keys(components).map((name, i) => [name, `component${i}`])
   );
@@ -222,6 +228,7 @@ export function getCustomNodeSpecs(
                 schema.fields
               ),
             },
+            ...expressions,
           },
           reactNodeView: {
             component: function Block(props) {
@@ -296,6 +303,7 @@ export function getCustomNodeSpecs(
               {
                 'data-component': name,
                 'data-props': serializeProps(node.attrs.props),
+                'data-expressions': JSON.stringify(node.attrs.expressions),
               },
             ];
           },
@@ -323,6 +331,7 @@ export function getCustomNodeSpecs(
                 schema.fields
               ),
             },
+            ...expressions,
           },
           reactNodeView: {
             component: function Block(props) {
@@ -394,6 +403,7 @@ export function getCustomNodeSpecs(
               {
                 'data-component': name,
                 'data-props': serializeProps(node.attrs.props),
+                'data-expressions': JSON.stringify(node.attrs.expressions),
               },
               0,
             ];
@@ -425,12 +435,14 @@ export function getCustomNodeSpecs(
                 schema.fields
               ),
             },
+            ...expressions,
           },
           toDOM: node => [
             'span',
             {
               'data-component': name,
               'data-props': serializeProps(node.attrs.props),
+              'data-expressions': JSON.stringify(node.attrs.expressions),
             },
           ],
           parseDOM: [
@@ -553,6 +565,7 @@ export function getCustomNodeSpecs(
                 schema.fields
               ),
             },
+            ...expressions,
           },
           reactNodeView: {
             component: function Block(props) {
@@ -671,6 +684,7 @@ export function getCustomNodeSpecs(
               {
                 'data-component': name,
                 'data-props': serializeProps(node.attrs.props),
+                'data-expressions': JSON.stringify(node.attrs.expressions),
               },
               0,
             ];
@@ -701,8 +715,10 @@ export function getCustomNodeSpecs(
 }
 
 export function getCustomMarkSpecs(
-  components: Record<string, ContentComponent>
+  components: Record<string, ContentComponent>,
+  isMDX: boolean
 ) {
+  const expressions = isMDX ? { expressions: { default: [] } } : undefined;
   return Object.fromEntries(
     Object.entries(components).flatMap(([name, component]) => {
       if (component.kind !== 'mark') return [];
@@ -717,11 +733,16 @@ export function getCustomMarkSpecs(
           props: {
             default: toSerialized(getInitialPropsValue(schema), schema.fields),
           },
+          ...expressions,
         },
         toDOM(mark) {
           const element = document.createElement(tag);
           element.setAttribute('data-component', name);
           element.setAttribute('data-props', serializeProps(mark.attrs.props));
+          element.setAttribute(
+            'data-expressions',
+            JSON.stringify(mark.attrs.expressions)
+          );
           let deserialized: any;
           let getDeserialized = () => {
             if (!deserialized) {

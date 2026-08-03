@@ -7,6 +7,12 @@ import { MdxJsxAttribute } from 'mdast-util-mdx';
 import { internalToSerialized } from '../props-serialization';
 import { textblockChildren } from '../serialize-inline';
 import { inlineHTMLTagForSchemaName } from './html-inline';
+import {
+  ExpressionAttribute,
+  mdxEsmNodeName,
+  mdxFlowExpressionNodeName,
+  mdxTextExpressionNodeName,
+} from './expressions';
 
 type DocumentSerializationState = {
   schema: EditorSchema;
@@ -38,20 +44,40 @@ function _inline(
   );
 }
 
-function propsToAttributes(props: Record<string, unknown>): MdxJsxAttribute[] {
-  return Object.entries(props).map(([key, value]) => ({
-    type: 'mdxJsxAttribute',
-    name: key,
-    value:
-      value === true
-        ? null
-        : typeof value === 'string'
-        ? value
-        : {
-            type: 'mdxJsxAttributeValueExpression',
-            value: JSON.stringify(value),
-          },
-  }));
+function propsToAttributes(
+  props: Record<string, unknown>,
+  expressions: ExpressionAttribute[] = []
+): MdxJsxAttribute[] {
+  const byExpression = new Set(expressions.map(x => x.name));
+  const attributes: MdxJsxAttribute[] = Object.entries(props)
+    // an attribute preserved as raw source wins over the field's (empty) value,
+    // otherwise the same name would be emitted twice
+    .filter(([key]) => !byExpression.has(key))
+    .map(([key, value]) => ({
+      type: 'mdxJsxAttribute',
+      name: key,
+      value:
+        value === true
+          ? null
+          : typeof value === 'string'
+          ? value
+          : {
+              type: 'mdxJsxAttributeValueExpression',
+              value: JSON.stringify(value),
+            },
+    }));
+  // splice each back at its source position so unedited documents stay
+  // byte-identical
+  for (const { name, index, value } of [...expressions].sort(
+    (a, b) => a.index - b.index
+  )) {
+    attributes.splice(index, 0, {
+      type: 'mdxJsxAttribute',
+      name,
+      value: { type: 'mdxJsxAttributeValueExpression', value },
+    });
+  }
+  return attributes;
 }
 
 function getLeafContent(
@@ -89,6 +115,9 @@ function getLeafContent(
       title: node.attrs.title,
     };
   }
+  if (node.type.name === mdxTextExpressionNodeName) {
+    return { type: 'mdxTextExpression', value: node.attrs.value };
+  }
   const htmlTag = inlineHTMLTagForSchemaName(node.type.name);
   if (htmlTag) {
     return {
@@ -104,7 +133,8 @@ function getLeafContent(
       type: 'mdxJsxTextElement',
       name: node.type.name,
       attributes: propsToAttributes(
-        internalToSerialized(componentConfig.schema, node.attrs.props, state)
+        internalToSerialized(componentConfig.schema, node.attrs.props, state),
+        node.attrs.expressions
       ),
       children: [],
     };
@@ -147,7 +177,8 @@ function getWrapperForMark(
       type: 'mdxJsxTextElement',
       name: mark.type.name,
       attributes: propsToAttributes(
-        internalToSerialized(componentConfig.schema, mark.attrs.props, state)
+        internalToSerialized(componentConfig.schema, mark.attrs.props, state),
+        mark.attrs.expressions
       ),
       children: [],
     };
@@ -285,6 +316,17 @@ function proseMirrorToMDX(
   }
 
   const name = node.type.name;
+  if (name === mdxFlowExpressionNodeName) {
+    return { type: 'mdxFlowExpression', value: node.attrs.value };
+  }
+  if (name === mdxEsmNodeName) {
+    // mdxjsEsm is root-only in mdast's types but is emitted verbatim, and every
+    // caller of this feeds a Root
+    return {
+      type: 'mdxjsEsm',
+      value: node.attrs.value,
+    } as unknown as BlockContent;
+  }
   const componentConfig = schema.components[name];
   if (componentConfig) {
     const children =
@@ -296,7 +338,8 @@ function proseMirrorToMDX(
       type: 'mdxJsxFlowElement',
       name,
       attributes: propsToAttributes(
-        internalToSerialized(componentConfig.schema, node.attrs.props, state)
+        internalToSerialized(componentConfig.schema, node.attrs.props, state),
+        node.attrs.expressions
       ),
       children,
     };

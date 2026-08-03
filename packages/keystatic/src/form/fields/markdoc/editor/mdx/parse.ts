@@ -16,6 +16,12 @@ import {
   mdxToMarkdown,
 } from 'mdast-util-mdx';
 import { getInlineHTMLTagConfig, inlineHTMLSchemaName } from './html-inline';
+import {
+  ExpressionAttribute,
+  mdxEsmNodeName,
+  mdxFlowExpressionNodeName,
+  mdxTextExpressionNodeName,
+} from './expressions';
 import { assert } from 'emery';
 import { deserializeProps, toSerialized } from '../props-serialization';
 import { toMarkdown } from 'mdast-util-to-markdown';
@@ -376,6 +382,24 @@ function markdocNodeToProseMirrorNode(
       wrapInParagraph(schema)
     );
   }
+  if (
+    node.type === 'mdxjsEsm' ||
+    node.type === 'mdxFlowExpression' ||
+    node.type === 'mdxTextExpression'
+  ) {
+    const name =
+      node.type === 'mdxjsEsm'
+        ? mdxEsmNodeName
+        : node.type === 'mdxFlowExpression'
+        ? mdxFlowExpressionNodeName
+        : mdxTextExpressionNodeName;
+    const nodeType = schema.schema.nodes[name];
+    if (!nodeType) return notAllowed(node, parentType);
+    const pmNode = nodeType.create({ value: node.value });
+    return nodeType.isInline && !parentType?.isTextblock
+      ? schema.nodes.paragraph.createAndFill({}, pmNode)!
+      : pmNode;
+  }
   if (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') {
     if (!node.name) {
       return notAllowed(node, parentType);
@@ -384,19 +408,30 @@ function markdocNodeToProseMirrorNode(
     if (componentConfig) {
       const state = getState();
       const attributes: Record<string, unknown> = {};
-      for (const attribute of node.attributes) {
+      const expressions: ExpressionAttribute[] = [];
+      for (const [index, attribute] of node.attributes.entries()) {
         if (attribute.type === 'mdxJsxAttribute') {
           if (attribute.value == null) {
             attributes[attribute.name] = true;
             continue;
           }
+          if (typeof attribute.value === 'string') {
+            attributes[attribute.name] = attribute.value;
+            continue;
+          }
           try {
-            attributes[attribute.name] =
-              typeof attribute.value === 'string'
-                ? attribute.value
-                : programToValue(attribute.value.data!.estree!);
+            attributes[attribute.name] = programToValue(
+              attribute.value.data!.estree!
+            );
           } catch {
-            error(`${node.type} has unexpected attributes`);
+            // expressions with no field equivalent (identifiers, calls, …) keep
+            // their raw source in a side-channel attr rather than failing the
+            // whole document; serialization re-emits them verbatim
+            expressions.push({
+              name: attribute.name,
+              index,
+              value: attribute.value.value,
+            });
           }
           continue;
         }
@@ -416,6 +451,7 @@ function markdocNodeToProseMirrorNode(
           node,
           schema.schema.marks[node.name].create({
             props: toSerialized(deserialized, componentConfig.schema),
+            expressions,
           }),
           parentType
         );
@@ -423,7 +459,10 @@ function markdocNodeToProseMirrorNode(
       const nodeType = schema.schema.nodes[node.name];
 
       const pmNode = nodeType.createAndFill(
-        { props: toSerialized(deserialized, componentConfig.schema) },
+        {
+          props: toSerialized(deserialized, componentConfig.schema),
+          expressions,
+        },
         childrenToProseMirrorNodes(node.children, nodeType)
       );
       if (!pmNode) {
