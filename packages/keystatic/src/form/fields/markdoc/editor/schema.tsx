@@ -37,6 +37,7 @@ import {
   getInlineHTMLMarkSpecs,
   getInlineHTMLNodeSpecs,
 } from './mdx/html-inline';
+import { getMdxExpressionNodeSpecs } from './mdx/expressions';
 import { EditorConfig } from '../config';
 import { toSerialized } from './props-serialization';
 import { getInitialPropsValue } from '../../../initial-values';
@@ -554,12 +555,15 @@ export function createEditorSchema(
     paragraph: nodeSpecs.paragraph,
     text: nodeSpecs.text,
     hard_break: nodeSpecs.hard_break,
-    ...getCustomNodeSpecs(components),
+    ...getCustomNodeSpecs(components, isMDX),
     // inline HTML is MDX-only by decision: MDX round-trips these as
     // mdxJsxTextElements, whereas markdoc has no serializable representation
     // for raw inline HTML — including them there would silently rewrite or
     // drop author content on save
     ...(isMDX ? getInlineHTMLNodeSpecs() : undefined),
+    // markdoc has no representation for JS imports/expressions, so these atoms
+    // only exist for MDX
+    ...(isMDX ? getMdxExpressionNodeSpecs() : undefined),
   };
   if (config.blockquote) {
     nodeSpecsWithCustomNodes.blockquote = nodeSpecs.blockquote;
@@ -642,7 +646,7 @@ export function createEditorSchema(
   }
 
   const markSpecsWithCustomMarks = {
-    ...getCustomMarkSpecs(components),
+    ...getCustomMarkSpecs(components, isMDX),
   };
   if (config.link) {
     markSpecsWithCustomMarks.link = markSpecs.link;

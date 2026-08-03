@@ -81,6 +81,16 @@ const schema = createEditorSchema(
         caption: fields.text({ label: 'Caption' }),
       },
     }),
+    // `image` is deliberately not a field: it arrives as a JS expression
+    Figure: block({
+      label: 'Figure',
+      schema: {
+        alt: fields.text({ label: 'Alt' }),
+        caption: fields.text({ label: 'Caption' }),
+        catalogId: fields.text({ label: 'Catalog id' }),
+        float: fields.text({ label: 'Float' }),
+      },
+    }),
   },
   true
 );
@@ -426,6 +436,7 @@ test('boolean shorthand', () => {
     <doc>
       <node_selection>
         <Something
+          expressions={[]}
           props={
             {
               "extraFiles": [],
@@ -472,6 +483,7 @@ test('array in component', () => {
     <doc>
       <node_selection>
         <Another
+          expressions={[]}
           props={
             {
               "extraFiles": [],
@@ -506,6 +518,7 @@ test('mark', () => {
         <text
           Highlight={
             {
+              "expressions": [],
               "props": {
                 "extraFiles": [],
                 "value": {
@@ -536,6 +549,7 @@ test('mark 2', () => {
         <text
           Highlight={
             {
+              "expressions": [],
               "props": {
                 "extraFiles": [],
                 "value": {
@@ -568,6 +582,7 @@ test('inline', () => {
           wertgrfdsc
         </text>
         <InlineThing
+          expressions={[]}
           props={
             {
               "extraFiles": [],
@@ -838,13 +853,9 @@ test('undefined component', () => {
   );
 });
 
-test('other syntax', () => {
-  expect(() => {
-    fromMDX('export const a = true;');
-  }).toThrowErrorMatchingInlineSnapshot(`
-    "Unhandled type mdxjsEsm: export const a = true;
-    "
-  `);
+test('export statement is preserved verbatim', () => {
+  const mdx = 'export const a = true;\n';
+  expect(toMDX(fromMDX(mdx))).toBe(mdx);
 });
 
 test('optimal mark printing', () => {
@@ -1001,6 +1012,7 @@ test('inline in list item', () => {
               wertgrfdsc
             </text>
             <InlineThing
+              expressions={[]}
               props={
                 {
                   "extraFiles": [],
@@ -1277,6 +1289,7 @@ fine <small>print</small>`;
     <doc>
       <node_selection>
         <Chart
+          expressions={[]}
           props={
             {
               "extraFiles": [],
@@ -1288,6 +1301,7 @@ fine <small>print</small>`;
         />
       </node_selection>
       <ArtworkFigure
+        expressions={[]}
         props={
           {
             "extraFiles": [],
@@ -1324,6 +1338,150 @@ fine <small>print</small>`;
     fine <small>print</small>
     "
   `);
+});
+
+test('esm import block alone', () => {
+  const mdx = `import ArtworkFigure from '@piktur/static-site/components/ArtworkFigure/ArtworkFigure.astro'\n`;
+  const editor = fromMDX(mdx);
+  expect(editor).toMatchInlineSnapshot(`
+    <doc>
+      <node_selection>
+        <mdx_esm
+          value="import ArtworkFigure from '@piktur/static-site/components/ArtworkFigure/ArtworkFigure.astro'"
+        />
+      </node_selection>
+    </doc>
+  `);
+  expect(toMDX(editor)).toBe(mdx);
+});
+
+test('esm imports mixed with prose', () => {
+  const mdx = `import a from './a.js'\nimport b from './b.js'\n\nhello\n`;
+  expect(toMDX(fromMDX(mdx))).toBe(mdx);
+});
+
+test('flow expression', () => {
+  const mdx = `{/* a comment */}\n\ntext\n`;
+  const editor = fromMDX(mdx);
+  expect(editor).toMatchInlineSnapshot(`
+    <doc>
+      <node_selection>
+        <mdx_flow_expression
+          value="/* a comment */"
+        />
+      </node_selection>
+      <paragraph>
+        <text>
+          text
+        </text>
+      </paragraph>
+    </doc>
+  `);
+  expect(toMDX(editor)).toBe(mdx);
+});
+
+test('text expression', () => {
+  const mdx = `a {someValue} b\n`;
+  const editor = fromMDX(mdx);
+  expect(editor).toMatchInlineSnapshot(`
+    <doc>
+      <paragraph>
+        <text>
+          <cursor />
+          a 
+        </text>
+        <mdx_text_expression
+          value="someValue"
+        />
+        <text>
+           b
+        </text>
+      </paragraph>
+    </doc>
+  `);
+  expect(toMDX(editor)).toBe(mdx);
+});
+
+test('expression-valued attribute on a registered component', () => {
+  const mdx = `<Figure image={titan} alt="Titian" />\n`;
+  const editor = fromMDX(mdx);
+  expect(editor).toMatchInlineSnapshot(`
+    <doc>
+      <node_selection>
+        <Figure
+          expressions={
+            [
+              {
+                "index": 0,
+                "name": "image",
+                "value": "titan",
+              },
+            ]
+          }
+          props={
+            {
+              "extraFiles": [],
+              "value": {
+                "alt": "Titian",
+              },
+            }
+          }
+        />
+      </node_selection>
+    </doc>
+  `);
+  expect(toMDX(editor)).toBe(mdx);
+});
+
+test('object expression attributes still decode into fields', () => {
+  // decoded into the array field and re-printed as JSON, exactly as before
+  expect(toMDX(fromMDX(`<Another array={[{ blah: "a" }]} />\n`)))
+    .toMatchInlineSnapshot(`
+    "<Another array={[{"blah":"a"}]} />
+    "
+  `);
+});
+
+// documented current behaviour, not necessarily desired: an undeclared string
+// attribute is a fatal parse error, unlike an undecodable expression attribute
+test('undeclared string attribute on a registered component', () => {
+  expect(() => {
+    fromMDX(`<Something bool data-x="1" />\n`);
+  }).toThrowErrorMatchingInlineSnapshot(
+    `": Key on object value "data-x" is not allowed"`
+  );
+});
+
+test('week-29 shaped document round-trips byte-identically', () => {
+  const mdx = `import ArtworkFigure from '@piktur/static-site/components/ArtworkFigure/ArtworkFigure.astro'
+import titan from '../../images/some dir/Some File (2).jpg'
+
+*Diana and Acteon*
+
+<Figure image={titan} alt="Titian" caption="Titian, <em>Diana</em>, ca. 1556" catalogId="titian-diana" float="left" />
+
+fine <small>print</small>
+`;
+  const editor = fromMDX(mdx);
+  expect(toMDX(editor)).toBe(mdx);
+});
+
+test('editing adjacent prose leaves imports and expressions verbatim', () => {
+  const mdx = `import titan from './titan.jpg'
+
+*Diana and Acteon*
+
+<Figure image={titan} alt="Titian" />
+
+tail {someValue}
+`;
+  const editor = fromMDX(mdx);
+  const state = editor.get();
+  // insert into the last paragraph, well away from the atoms
+  const tr = state.tr.insertText(' more', state.doc.content.size - 1);
+  expect(toMDX(toEditorState(tr.doc))).toBe(
+    mdx.replace('{someValue}', '{someValue} more')
+  );
 });
 
 test('ordered list with start', () => {
