@@ -19,7 +19,7 @@ import { proseMirrorToMDXRoot } from '../mdx/serialize';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxjs } from 'micromark-extension-mdxjs';
 import { mdxToProseMirror } from '../mdx/parse';
-import { expect, test } from '@jest/globals';
+import { expect, jest, test } from '@jest/globals';
 import { block, inline, mark } from '../../../../../content-components';
 import { fields } from '../../../../..';
 import { gfmAutolinkLiteral } from 'micromark-extension-gfm-autolink-literal';
@@ -1096,6 +1096,7 @@ test('inline html small', () => {
             {
               "class": "",
               "id": "",
+              "style": "",
             }
           }
         >
@@ -1126,6 +1127,7 @@ test('inline html small with attributes', () => {
             {
               "class": "y",
               "id": "x",
+              "style": "",
             }
           }
         >
@@ -1161,6 +1163,7 @@ test('inline html small nested in bold', () => {
             {
               "class": "",
               "id": "",
+              "style": "",
             }
           }
         >
@@ -1183,12 +1186,27 @@ test('inline html tag that is not allowlisted', () => {
   );
 });
 
-test('inline html small with disallowed attribute', () => {
-  expect(() => {
-    fromMDX('<small style="color: red" id="x">a</small>');
-  }).toThrowErrorMatchingInlineSnapshot(
-    `"mdxJsxTextElement has unexpected attributes"`
+test('inline html small with style attribute', () => {
+  const editor = fromMDX('a <small style="color: red" id="x">b</small>');
+  expect(toMDX(editor)).toMatchInlineSnapshot(`
+    "a <small id="x" style="color: red">b</small>
+    "
+  `);
+});
+
+test('inline html small with disallowed attribute warns and drops it', () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const editor = fromMDX('a <small data-x="1" id="x">b</small>');
+  expect(toMDX(editor)).toMatchInlineSnapshot(`
+    "a <small id="x">b</small>
+    "
+  `);
+  // joined to a primitive: cross-realm arrays fail toEqual under jest's
+  // experimental-vm-modules ESM runtime
+  expect(warn.mock.calls.flat().join('\n')).toBe(
+    'Dropping unsupported attribute data-x on inline HTML <small>'
   );
+  warn.mockRestore();
 });
 
 test('ordered list with start', () => {

@@ -234,9 +234,12 @@ function expressionToValue(expression: Expression): unknown {
   throw new Error(`Unexpected expression type ${expression.type}`);
 }
 
-/** Disallowed attributes are reported and dropped rather than thrown on. */
+// disallowed attributes warn and drop instead of failing the whole document:
+// a fatal error here leaves non-technical authors with an editor that won't
+// render their content at all
 function inlineHTMLAttributes(
   node: MdxJsxFlowElement | MdxJsxTextElement,
+  tag: string,
   allowed: readonly string[]
 ) {
   const attrs: Record<string, string> = {};
@@ -246,7 +249,11 @@ function inlineHTMLAttributes(
       !allowed.includes(attribute.name) ||
       typeof attribute.value !== 'string'
     ) {
-      error(`${node.type} has unexpected attributes`);
+      const name =
+        attribute.type === 'mdxJsxAttribute' ? attribute.name : 'spread';
+      console.warn(
+        `Dropping unsupported attribute ${name} on inline HTML <${tag}>`
+      );
       continue;
     }
     attrs[attribute.name] = attribute.value;
@@ -432,6 +439,7 @@ function markdocNodeToProseMirrorNode(
       const name = inlineHTMLSchemaName(node.name);
       const attrs = inlineHTMLAttributes(
         node,
+        node.name,
         inlineHTML.kind === 'mark' ? inlineHTML.attributes : []
       );
       if (inlineHTML.kind === 'mark') {
