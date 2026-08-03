@@ -68,6 +68,19 @@ const schema = createEditorSchema(
         something: fields.text({ label: 'Something' }),
       },
     }),
+    Chart: block({
+      label: 'Chart',
+      schema: {
+        id: fields.text({ label: 'Id' }),
+      },
+    }),
+    ArtworkFigure: block({
+      label: 'Artwork Figure',
+      schema: {
+        src: fields.text({ label: 'Src' }),
+        caption: fields.text({ label: 'Caption' }),
+      },
+    }),
   },
   true
 );
@@ -1207,6 +1220,110 @@ test('inline html small with disallowed attribute warns and drops it', () => {
     'Dropping unsupported attribute data-x on inline HTML <small>'
   );
   warn.mockRestore();
+});
+
+test('inline html nested elements', () => {
+  const editor = fromMDX('a <small id="x">b<br />c</small> d');
+  expect(editor).toMatchInlineSnapshot(`
+    <doc>
+      <paragraph>
+        <text>
+          <cursor />
+          a 
+        </text>
+        <text
+          html_small={
+            {
+              "class": "",
+              "id": "x",
+              "style": "",
+            }
+          }
+        >
+          b
+        </text>
+        <html_br />
+        <text
+          html_small={
+            {
+              "class": "",
+              "id": "x",
+              "style": "",
+            }
+          }
+        >
+          c
+        </text>
+        <text>
+           d
+        </text>
+      </paragraph>
+    </doc>
+  `);
+  expect(toMDX(editor)).toMatchInlineSnapshot(`
+    "a <small id="x">b</small><br /><small id="x">c</small> d
+    "
+  `);
+});
+
+test('custom jsx components resolve alongside inline html', () => {
+  const mdx = `<Chart id="growth" />
+
+<ArtworkFigure src="titian-venus.jpg" caption="Venus and the Lute Player" />
+
+fine <small>print</small>`;
+  const editor = fromMDX(mdx);
+  expect(editor).toMatchInlineSnapshot(`
+    <doc>
+      <node_selection>
+        <Chart
+          props={
+            {
+              "extraFiles": [],
+              "value": {
+                "id": "growth",
+              },
+            }
+          }
+        />
+      </node_selection>
+      <ArtworkFigure
+        props={
+          {
+            "extraFiles": [],
+            "value": {
+              "caption": "Venus and the Lute Player",
+              "src": "titian-venus.jpg",
+            },
+          }
+        }
+      />
+      <paragraph>
+        <text>
+          fine 
+        </text>
+        <text
+          html_small={
+            {
+              "class": "",
+              "id": "",
+              "style": "",
+            }
+          }
+        >
+          print
+        </text>
+      </paragraph>
+    </doc>
+  `);
+  expect(toMDX(editor)).toMatchInlineSnapshot(`
+    "<Chart id="growth" />
+
+    <ArtworkFigure src="titian-venus.jpg" caption="Venus and the Lute Player" />
+
+    fine <small>print</small>
+    "
+  `);
 });
 
 test('ordered list with start', () => {
