@@ -1,20 +1,17 @@
 name: 'Setup Dependencies'
+description:
+  'Prepare the persistent CI workspace and install locked dependencies'
 runs:
   using: 'composite'
   steps:
-    - run: npm install -g corepack@0.31.0
+    - name: Clean persistent workspace
+      run: git clean -fdx -e node_modules
       shell: bash
 
-    - run: corepack enable
+    - name: Assert runner toolchain
+      run: ci-toolchain-assert "$GITHUB_WORKSPACE"
       shell: bash
-
-    - name: Setup Node.js LTS
-      uses: actions/setup-node@v3
-      with:
-        node-version: lts/*
-        registry-url: 'https://registry.npmjs.org'
-        cache: pnpm
 
     - name: Install Dependencies
-      run: pnpm install
+      run: pnpm --pm-on-fail=ignore install --frozen-lockfile --offline
       shell: bash

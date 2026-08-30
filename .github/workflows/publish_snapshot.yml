@@ -2,27 +2,39 @@ name: Publish (Snapshot)
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: npm snapshot tag
+        required: false
+        default: test
+        type: string
 
 permissions:
   contents: write
   id-token: write
 
+concurrency:
+  group: keystatic-publish
+  cancel-in-progress: false
+
 jobs:
   publish_snapshot:
     name: Publish (Snapshot)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, ci]
     environment: release
     steps:
-      - uses: actions/checkout@main
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
+          clean: false
           persist-credentials: true # needed for git push
 
       - uses: ./.github/actions/setup-deps
 
       - name: version packages
-        run: pnpm changeset version --snapshot ${{ inputs.tag }}
+        run: pnpm changeset version --snapshot "$SNAPSHOT_TAG"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAPSHOT_TAG: ${{ inputs.tag }}
 
       - name: git commit
         run: |

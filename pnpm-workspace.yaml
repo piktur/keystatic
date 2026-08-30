@@ -8,3 +8,13 @@ packages:
   - 'keystatic'
   - 'packages/*'
   - 'templates/*'
+
+sideEffectsCache: true
+
+allowBuilds:
+  '@swc/core': true
+  core-js-pure: true
+  esbuild: true
+  lefthook: true
+  sharp: true
+  workerd: true
