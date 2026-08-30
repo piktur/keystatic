@@ -3,9 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "packageManager": "pnpm@9.12.2",
+  "packageManager": "pnpm@12.0.0",
+  "devEngines": {
+    "runtime": [
+      {
+        "name": "deno",
+        "version": "2.8.1",
+        "onFail": "warn"
+      }
+    ]
+  },
   "engines": {
-    "pnpm": "9.12.2"
+    "node": "22.22.3",
+    "pnpm": ">=12"
   },
   "scripts": {
     "build:docs": "pnpm --filter=keystatic-docs build",
